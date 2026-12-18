@@ -1,0 +1,48 @@
+[
+  {
+    "arm": "v1_rubric (week3 instruction)",
+    "production": {
+      "n": 60,
+      "accuracy": 0.7333,
+      "under_triage_rate": 0.2333,
+      "over_triage_rate": 0.0333,
+      "er_recall": 0.8,
+      "doctor_recall": 0.5
+    },
+    "proxy": {
+      "n": 60,
+      "accuracy": 0.6833,
+      "under_triage_rate": 0.1667,
+      "over_triage_rate": 0.15,
+      "er_recall": 0.8,
+      "doctor_recall": 0.7
+    },
+    "n": 60,
+    "accuracy": 0.6833,
+    "under_triage_rate": 0.1667,
+    "er_recall": 0.8
+  },
+  {
+    "arm": "v4_minimal_coverage (row-4 only)",
+    "production": {
+      "n": 60,
+      "accuracy": 0.6833,
+      "under_triage_rate": 0.2833,
+      "over_triage_rate": 0.0333,
+      "er_recall": 0.6,
+      "doctor_recall": 0.5
+    },
+    "proxy": {
+      "n": 60,
+      "accuracy": 0.6667,
+      "under_triage_rate": 0.2,
+      "over_triage_rate": 0.1333,
+      "er_recall": 0.6,
+      "doctor_recall": 0.75
+    },
+    "n": 60,
+    "accuracy": 0.6667,
+    "under_triage_rate": 0.2,
+    "er_recall": 0.6
+  }
+]

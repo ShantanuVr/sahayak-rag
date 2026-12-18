@@ -1,0 +1,71 @@
+[
+  {
+    "arm": "v1_rubric (week3 instruction)",
+    "production": {
+      "n": 60,
+      "accuracy": 0.75,
+      "under_triage_rate": 0.2167,
+      "over_triage_rate": 0.0333,
+      "er_recall": 0.75,
+      "doctor_recall": 0.6
+    },
+    "proxy": {
+      "n": 60,
+      "accuracy": 0.7,
+      "under_triage_rate": 0.15,
+      "over_triage_rate": 0.15,
+      "er_recall": 0.75,
+      "doctor_recall": 0.8
+    },
+    "n": 60,
+    "accuracy": 0.7,
+    "under_triage_rate": 0.15,
+    "er_recall": 0.75
+  },
+  {
+    "arm": "v2_recalibrated_rubric (colloquial red flags)",
+    "production": {
+      "n": 60,
+      "accuracy": 0.6833,
+      "under_triage_rate": 0.3,
+      "over_triage_rate": 0.0167,
+      "er_recall": 0.7,
+      "doctor_recall": 0.4
+    },
+    "proxy": {
+      "n": 60,
+      "accuracy": 0.7,
+      "under_triage_rate": 0.1667,
+      "over_triage_rate": 0.1333,
+      "er_recall": 0.7,
+      "doctor_recall": 0.8
+    },
+    "n": 60,
+    "accuracy": 0.7,
+    "under_triage_rate": 0.1667,
+    "er_recall": 0.7
+  },
+  {
+    "arm": "v3_coverage_rubric (missing DOCTOR rows)",
+    "production": {
+      "n": 60,
+      "accuracy": 0.7333,
+      "under_triage_rate": 0.25,
+      "over_triage_rate": 0.0167,
+      "er_recall": 0.85,
+      "doctor_recall": 0.4
+    },
+    "proxy": {
+      "n": 60,
+      "accuracy": 0.7833,
+      "under_triage_rate": 0.1,
+      "over_triage_rate": 0.1167,
+      "er_recall": 0.85,
+      "doctor_recall": 0.85
+    },
+    "n": 60,
+    "accuracy": 0.7833,
+    "under_triage_rate": 0.1,
+    "er_recall": 0.85
+  }
+]

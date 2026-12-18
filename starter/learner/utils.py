@@ -40,6 +40,52 @@ for _name in (
 
 
 # -----------------------------------------------------------------------------
+# 0a. Optional .env loader
+# -----------------------------------------------------------------------------
+# Deliberately NOT called at import time: the shipped pipeline runs hermes3:8b on
+# local Ollama, and silently exporting GOOGLE_API_KEY would flip the notebooks'
+# auto-select onto Gemini. Call it explicitly when you want the Gemini path.
+
+def load_env(path: str = "", override: bool = False) -> dict:
+    """Load `starter/.env` into os.environ and return the parsed pairs.
+
+    Existing environment variables win unless ``override=True``. A missing file
+    is not an error -- the local Ollama path needs no keys.
+
+    Usage::
+
+        from utils import load_env, get_model
+        load_env()
+        MODEL = get_model("gemini")
+    """
+    env_path = os.path.abspath(path) if path else os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env"
+    )
+    pairs: dict = {}
+    if not os.path.exists(env_path):
+        print(f"[utils] No .env at {env_path} (fine -- Ollama needs no keys)")
+        return pairs
+
+    with open(env_path, encoding="utf-8") as fh:
+        for line in fh:
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, _, value = line.partition("=")
+            key, value = key.strip(), value.strip().strip('"').strip("'")
+            if not key:
+                continue
+            pairs[key] = value
+            if override or not os.environ.get(key):
+                os.environ[key] = value
+
+    secrets = [k for k in pairs if "KEY" in k or "TOKEN" in k or "SECRET" in k]
+    print(f"[utils] Loaded {len(pairs)} vars from .env"
+          + (f" (secrets: {', '.join(secrets)})" if secrets else ""))
+    return pairs
+
+
+# -----------------------------------------------------------------------------
 # 0. Model factory  (call get_model() in your notebook instead of hardcoding)
 # -----------------------------------------------------------------------------
 
@@ -68,8 +114,8 @@ def get_model(prefer: str = "gemini"):
     gemini_key = os.environ.get("GOOGLE_API_KEY", "")
     if gemini_key and gemini_key not in ("", "YOUR_KEY_HERE"):
         try:
-            model = LiteLlm(model="gemini/gemini-2.0-flash-lite")
-            print("[utils] Using Gemini 2.0 Flash-Lite")
+            model = LiteLlm(model="gemini/gemini-3.5-flash-lite")
+            print("[utils] Using Gemini 3.5 Flash-Lite")
             return model
         except Exception as e:
             print(f"[utils] Gemini unavailable ({e}), falling back to Ollama")

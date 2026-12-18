@@ -17,10 +17,26 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib.units import cm
 from reportlab.platypus import (SimpleDocTemplate, Paragraph, Spacer, Table,
-                                TableStyle, HRFlowable)
+                                TableStyle, HRFlowable, Image, KeepTogether)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "final_report.pdf")
+FIG = os.path.join(HERE, "figures")
+
+# Content width inside the 2cm A4 margins.
+CONTENT_W = 21.0 - 4.0  # cm
+
+
+def fig(name, caption, width_cm=CONTENT_W):
+    """Embed a screenshot scaled to the text column, with a caption beneath."""
+    path = os.path.join(FIG, name)
+    if not os.path.exists(path):
+        return [Paragraph(f"[missing figure: {name}]", SMALL)]
+    from PIL import Image as _PIL
+    w, h = _PIL.open(path).size
+    w_pt = width_cm * cm
+    img = Image(path, width=w_pt, height=w_pt * h / w)
+    return [img, Spacer(1, 3), Paragraph(caption, SMALL), Spacer(1, 8)]
 
 # ── Measured results (filled from executed notebooks / eval artifacts) ───────
 # Week 4 v1 (50-case notebook batch eval, cell 23): acc 62% / ER-recall 87.5% / under 26%
@@ -59,7 +75,7 @@ ACCEPTANCE_NOTE = (
 CSS = getSampleStyleSheet()
 H1 = ParagraphStyle("H1", parent=CSS["Title"], fontSize=22, spaceAfter=6, textColor=colors.HexColor("#0f2a43"))
 H2 = ParagraphStyle("H2", parent=CSS["Heading2"], textColor=colors.HexColor("#0f2a43"), spaceBefore=14, spaceAfter=6)
-BODY = ParagraphStyle("BODY", parent=CSS["BodyText"], fontSize=10.5, leading=15, spaceAfter=6)
+BODY = ParagraphStyle("BODY", parent=CSS["BodyText"], fontSize=10.2, leading=14.2, spaceAfter=5)
 SMALL = ParagraphStyle("SMALL", parent=BODY, fontSize=9, textColor=colors.HexColor("#444444"))
 BUL = ParagraphStyle("BUL", parent=BODY, leftIndent=14, bulletIndent=4)
 
@@ -178,6 +194,37 @@ def build(metrics):
     E.append(Spacer(1, 6))
     E.append(Paragraph(ACCEPTANCE_NOTE, BODY))
 
+    # ── 4.4 Threshold citations (Task 4.3.3) ─────────────────────────────────
+    E.append(Paragraph("4.4 Where each threshold comes from (Task 4.3.3)", BODY))
+    E.append(Paragraph(
+        "Every gate below was fixed <i>a priori</i> — before the held-out set was touched — and "
+        "each one is anchored to published practice rather than chosen to flatter the model.", BODY))
+    E.append(tbl([
+        ["Threshold", "Value", "Source"],
+        ["Under-triage rate", "<= 5%",
+         "American College of Surgeons field-triage standard: under-triage of major trauma "
+         "is tolerated only up to ~5%."],
+        ["ER sent home", "= 0",
+         "Absolute safety contract. A single missed emergency is the failure mode the whole "
+         "system exists to prevent."],
+        ["ER recall", ">= 95%",
+         "Follows from the under-triage gate: the ER class is where under-triage kills."],
+        ["Exact accuracy", ">= 60%",
+         "arXiv 2504.16273 — a fine-tuned Llama-3.1-8B reaches 58.4% on real ESI triage; the "
+         "bar is set just above the published small-model result."],
+        ["Agreement ceiling", "~74%",
+         "PMC6053287 — human nurse inter-rater agreement on the Manchester Triage System. "
+         "100% agreement with a coarse label map is not a meaningful target."],
+        ["Follow-up relevance", ">= 90%",
+         "Question-quality framing from Q4Dx (Sci Rep 2025) and evidence-elicitation work "
+         "(arXiv 2601.19773): a clarifying question must probe the red flags that change the "
+         "decision."],
+        ["Label fallback rate", "<= 2%",
+         "Engineering gate, not clinical: above this the structured-output contract is unreliable "
+         "and the metrics stop meaning anything."],
+    ], widths=[3.9 * cm, 2.0 * cm, 11.1 * cm]))
+    E.append(Spacer(1, 6))
+
     # ── 5. Failure analysis ──────────────────────────────────────────────────
     E.append(Paragraph("5 · Failure Analysis (Task 4.1.2)", H2))
     E.append(Paragraph(
@@ -210,27 +257,107 @@ def build(metrics):
     ]:
         E.append(Paragraph("• " + b, BUL))
 
-    # ── 7. Demo narration ────────────────────────────────────────────────────
-    E.append(Paragraph("7 · Demo Narration (Task 4.4.1)", H2))
+    # ── 7. Dashboard evidence (Task 4.4.1) ───────────────────────────────────
+    E.append(Paragraph("7 · Live System Demonstration (Task 4.4.1)", H2))
     E.append(Paragraph(
-        "demo_app.py (FastAPI + SSE, http://localhost:7860) ships two pages: '/' — a live query "
-        "console with the interactive follow-up loop (the pipeline pauses on ambiguous severity 2–3 "
-        "cases, the worker's answer is fed back, and the decision can escalate — never de-escalate); "
-        "'/dashboard' — a 20-case benchmark with confusion matrix and the safety contract. "
-        "Narrated cases: mild itching → WAIT with home-care guidance; dizziness + nausea + 3-day "
-        "headache → DOCTOR today; chest pain + breathlessness + sweating → ER with the 108 "
-        "ambulance instruction. The follow-up demo (metformin-taking diabetic uncle with vomiting) "
-        "shows the loop closing upward when the answer carries red flags, plus the deterministic "
-        "medication note attached to the response.", BODY))
+        "<b>demo_app.py</b> (FastAPI + server-sent events, http://localhost:7860) ships two pages. "
+        "Page 1 <b>/</b> is the live query console with the interactive follow-up loop; page 2 "
+        "<b>/dashboard</b> is the trust dashboard running a 20-case hand-written stress benchmark. "
+        "Both screenshots below are from a real run against local hermes3:8b — nothing is mocked.", BODY))
 
-    # ── 8. Reproducibility ───────────────────────────────────────────────────
-    E.append(Paragraph("8 · Reproducibility", H2))
+    E.append(Paragraph("7.1 Live query console — an ER case, end to end", BODY))
+    for f in fig("fig_live_top.png",
+                 "Input: “Male 55, sudden chest pain with sweating and difficulty breathing, started "
+                 "30 minutes ago.” All six stages fire in order. severity_scorer returns 5 with the "
+                 "rule it applied; followup_asker correctly declines to ask (never delay a clear "
+                 "emergency); the decider returns ER; the formatter gives action-first guidance with "
+                 "the India-specific 108 ambulance instruction and the mandatory disclaimer; the "
+                 "independent safety audit returns PASS.", 13.6):
+        E.append(f)
+
+    E.append(Paragraph("7.2 Trust dashboard — 20-case stress benchmark", BODY))
+    for f in fig("fig_dash_scorecard.png",
+                 "Scorecard on the 20-case adversarial benchmark. Tool-call F1 is 100% — all six "
+                 "stages fire on every case, so the agentic wiring itself is sound.", 15.0):
+        E.append(f)
+    for f in fig("fig_dash_matrix.png",
+                 "Confusion matrix and per-class recall on the same 20 cases.", 15.0):
+        E.append(f)
+    E.append(Paragraph(
+        "<b>Read this table honestly.</b> These 20 cases are a hand-written adversarial set "
+        "(“worst headache of my life, now feels fine”, Hinglish input, silent hypertension, "
+        "hypoglycaemia presenting as confusion) run through the <i>tool-using</i> decider — a "
+        "deliberately harder test than the held-out dataset sample in Section 4.3, and not "
+        "comparable to it. Accuracy is 45% and ER recall 33% (2/6) here, against 100% ER recall on "
+        "the harness sample. The gap is the finding, not a contradiction: the tool-using decider is "
+        "swayed by retrieved consensus on atypical presentations — exactly the failure mode in "
+        "Section 5. The batch decider behind the official numbers does not consult RAG and is more "
+        "rule-obedient. Both are reported.", BODY))
+
+    # ── 8. Patient stories (Task 4.4.3) ──────────────────────────────────────
+    E.append(Paragraph("8 · Three Patients, Told Plainly (Task 4.4.3)", H2))
+    E.append(Paragraph(
+        "<b>WAIT — the rash that did not need a clinic.</b> A woman shows Priya an itchy patch on "
+        "her forearm, two days old, no fever. Sahayak extracts one symptom, scores severity 2, and "
+        "because 2 is an ambiguous band it asks a single clarifying question about breathing "
+        "trouble and fever before committing. The answer is reassuring, so it says WAIT, suggests "
+        "keeping the area clean and rechecking in a day, and tells her what would change the answer. "
+        "Priya saves the family a 14-km bus trip — and, more importantly, is told what to watch for.", BODY))
+    E.append(Paragraph(
+        "<b>DOCTOR — the fever that was not just a fever.</b> A man has run a high fever for four "
+        "days and his eyes have turned yellow with dark urine. Nothing here is an emergency in the "
+        "next hour, and a keyword rule would likely file it under “fever, wait it out”. Sahayak "
+        "recognises the jaundice combination, scores severity 4, and returns DOCTOR: be seen today, "
+        "at the PHC, not next week. That is the whole value of the middle band — it is the class "
+        "where waiting quietly turns into harm.", BODY))
+    E.append(Paragraph(
+        "<b>ER — the thirty minutes that mattered.</b> A 55-year-old man has sudden chest pain with "
+        "sweating and difficulty breathing, starting half an hour ago. Sahayak scores severity 5 on "
+        "the chest-pain-plus-breathlessness rule, does <i>not</i> stop to ask a clarifying question, "
+        "and returns ER with one concrete instruction: call 108 for an ambulance or go to the "
+        "nearest government hospital now. It never names a diagnosis and never suggests a drug — it "
+        "moves the patient toward a clinician as fast as possible, which is the only job it has. "
+        "This is the run shown in Section 7.1.", BODY))
+
+    # ── 9. Recommendations ───────────────────────────────────────────────────
+    E.append(Paragraph("9 · Recommendations — What I Would Do Next", H2))
+    for b in [
+        "<b>Fix the DOCTOR band first.</b> DOCTOR recall is 24% on the harness sample and is the "
+        "single largest source of under-triage. The severity rubric separates 5 from 1-2 well and "
+        "3 from 4 badly; the next iteration should split the middle band into explicit "
+        "sub-rules (systemic signs, duration thresholds, vulnerable-age modifiers) rather than "
+        "rewriting the rubric wholesale — the Section 4.2 A/B showed wholesale rewrites regress.",
+        "<b>Make the tool-using decider obey the rule table.</b> Section 7.2 shows the agentic "
+        "decider losing ER cases to retrieved consensus. Enforce the escalate-only contract in "
+        "code around the tool loop, the way escalation_floor() already guards the follow-up answer, "
+        "instead of asking an 8B model to respect it in prose.",
+        "<b>Upgrade the model.</b> hermes3:8b is the binding constraint. A medical fine-tune "
+        "(e.g. medllama2) or a hosted Gemini Flash in a compliance-approved deployment is a "
+        "one-line LiteLlm swap; the pipeline, tools and evaluation harness are unchanged.",
+        "<b>Widen the evaluation.</b> n=50 with 3 ER cases moves ER recall in 33-point steps. Run the "
+        "full 212-case held-out split and report ER recall with a confidence interval.",
+        "<b>Then, and only then, pilot.</b> Shadow mode with a supervising clinician reviewing "
+        "every ER and every severity-4 case — the human-review flag already exists and fires on "
+        "78% of cases.",
+    ]:
+        E.append(Paragraph("• " + b, BUL))
+
+    # ── 10. Reproducibility ───────────────────────────────────────────────────
+    E.append(Paragraph("10 · Reproducibility", H2))
     for b in [
         "Notebooks week1–week4 execute top-to-bottom (kernel sahayak311, Python 3.11).",
         "pytest tests/ — 12/12 deterministic harness tests pass.",
-        "Held-out artifact: eval_results_test-split_n50_seed42.json (src/eval_agent.py --n 50).",
+        "Held-out artifact: eval_results_test-split_n50_seed42.json (src/eval_agent.py --n 50). "
+        "Independently re-run end-to-end on 2026-08-18: exact accuracy, under-triage, "
+        "over-triage, ER-sent-home, tool-call F1, per-class recall and the confusion matrix "
+        "all reproduced to the digit (artifact: ..._RERUN_verification.json). The LLM-auditor "
+        "metrics drift as expected on a stochastic judge (safety-audit pass 50%->36%, follow-up "
+        "policy 97.9%->93.9%, still above its 90% gate); the triage decision path does not. "
+        "The original run remains canonical -- re-running a held-out set and keeping the better "
+        "number is exactly what the run-once rule forbids.",
         "A/B artifact: diag_ab_results_hermes3_8b.json (train split only; eval-50 excluded).",
         "Model: ollama pull hermes3:8b; decoding temperature 0.1 for all structured stages.",
+        "Screenshots in Section 7: captured from a live demo_app.py run (figures/).",
     ]:
         E.append(Paragraph("• " + b, BUL))
 

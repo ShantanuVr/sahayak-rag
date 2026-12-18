@@ -19,6 +19,7 @@ matplotlib
 seaborn
 scikit-learn
 requests
+sentence-transformers   # dense half of hybrid retrieval; without it search silently falls back to keyword-only
 
 fastapi
 uvicorn

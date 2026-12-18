@@ -24,7 +24,9 @@ _trace_log = logging.getLogger("sahayak.trace")
 
 from data_loader import build_evaluation_dataset
 
-DEFAULT_MODEL = os.getenv("SAHAYAK_MODEL", "gemini-2.0-flash")
+# The shipped pipeline pins ollama_chat/hermes3:8b (see build_pipeline below);
+# this is only the fallback id for the optional Gemini path.
+DEFAULT_MODEL = os.getenv("SAHAYAK_MODEL", "gemini-3.5-flash-lite")
 APP_NAME = "sahayak_health"
 
 # -- GIVE: constants -----------------------------------------------------------

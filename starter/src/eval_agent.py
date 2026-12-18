@@ -40,7 +40,9 @@ from pathlib import Path
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 os.environ["GOOGLE_GENAI_USE_VERTEXAI"] = "FALSE"
-os.environ["GOOGLE_API_KEY"] = "dummy"
+# ADK requires the var; LiteLLM ignores it on the Ollama path. setdefault so an
+# exported/real GOOGLE_API_KEY (see starter/.env) is not clobbered.
+os.environ.setdefault("GOOGLE_API_KEY", "dummy")
 
 # Resolve learner/ so imports find sahayak_starter regardless of cwd.
 # APPEND (not prepend): src/ must keep priority for data_loader (the learner copy
@@ -72,11 +74,33 @@ from sahayak_starter import (
     validate_stage_output,
 )
 
-MODEL_ID = "hermes3:8b"
+# Model is selectable so the SAME harness scores every backend — the comparison is
+# only meaningful if the metric code, prompts and case sample are byte-identical.
+#   SAHAYAK_EVAL_MODEL=hermes3:8b             -> local Ollama (default, as shipped)
+#   SAHAYAK_EVAL_MODEL=gemini/gemini-3.5-flash-lite -> Gemini Developer API
+MODEL_ID = os.environ.get("SAHAYAK_EVAL_MODEL", "hermes3:8b")
+
 # Decoding config (system parameter, not harness logic): near-greedy sampling for
-# structured-output compliance on the 8B local model. All metric logic unchanged.
-OLLAMA_MODEL = LiteLlm(model=f"ollama_chat/{MODEL_ID}", api_base="http://localhost:11434",
-                       temperature=0.1)
+# structured-output compliance. All metric logic unchanged across backends.
+if MODEL_ID.startswith("gemini/"):
+    # Load starter/.env so GOOGLE_API_KEY is available without exporting it.
+    try:
+        from utils import load_env
+        # override=True: the "dummy" placeholder set above for the Ollama path
+        # would otherwise win and the Gemini call would 400 on an invalid key.
+        load_env(override=True)
+    except Exception:
+        pass
+    # num_retries: the Gemini Developer API returns transient 503s under load;
+    # without retries a single spike aborts a 50-case run mid-flight.
+    OLLAMA_MODEL = LiteLlm(model=MODEL_ID, temperature=0.1, num_retries=0)
+    # Free-tier quota is 15 req/min/model and this run issues ~6 calls per case,
+    # so pace the requests rather than relying on retry-after alone.
+    from gemini_throttle import install_throttle
+    install_throttle(rpm=int(os.environ.get("SAHAYAK_GEMINI_RPM", "15")))
+else:
+    OLLAMA_MODEL = LiteLlm(model=f"ollama_chat/{MODEL_ID}", api_base="http://localhost:11434",
+                           temperature=0.1)
 DISCLAIMER = "This is decision support guidance only. Always consult a qualified medical professional for diagnosis and treatment."
 LEVELS = ["WAIT", "DOCTOR", "ER"]
 
@@ -523,7 +547,9 @@ async def main(n: int, seed: int, verbose: bool):
     print()
     summary = print_scorecard(results, n)
 
-    out = f"eval_results_test-split_n{len(results)}_seed{seed}.json"
+    _slug = MODEL_ID.replace("gemini/", "").replace(":", "_").replace(".", "-")
+    _suffix = "" if MODEL_ID == "hermes3:8b" else f"_{_slug}"
+    out = f"eval_results_test-split_n{len(results)}_seed{seed}{_suffix}.json"
     with open(out, "w", encoding="utf-8") as f:
         json.dump({
             "config": {
@@ -546,5 +572,7 @@ if __name__ == "__main__":
     parser.add_argument("--n", type=int, default=50)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--verbose", action="store_true", default=True)
+    parser.add_argument("--model", default=None,
+                        help="informational; set SAHAYAK_EVAL_MODEL before launch to switch backend")
     args = parser.parse_args()
     asyncio.run(main(args.n, args.seed, args.verbose))

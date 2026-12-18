@@ -1,5 +1,5 @@
 """
-Sahayak Health AI Interactive Demo
+Sahayak RAG Interactive Demo
 Run: python demo_app.py
 Opens: http://localhost:7860
 
@@ -33,7 +33,9 @@ if _learner_dir not in sys.path:
     sys.path.insert(0, _learner_dir)
 
 os.environ["GOOGLE_GENAI_USE_VERTEXAI"] = "FALSE"
-os.environ["GOOGLE_API_KEY"] = "dummy"
+# ADK requires the var; LiteLLM ignores it on the Ollama path. setdefault so an
+# exported/real GOOGLE_API_KEY (see starter/.env) is not clobbered.
+os.environ.setdefault("GOOGLE_API_KEY", "dummy")
 
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, StreamingResponse
@@ -67,9 +69,19 @@ from sahayak_tools import (
     search_symptom_cases_db,
 )
 
-MODEL_ID = "hermes3:8b"
-# Decoding config: near-greedy sampling so the 8B model emits parseable JSON stages.
-OLLAMA_MODEL = LiteLlm(model=f"ollama_chat/{MODEL_ID}", api_base="http://localhost:11434",
+# Model is selectable so every entry point can be pointed at the same backend:
+#   SAHAYAK_EVAL_MODEL=hermes3:8b                    -> local Ollama (default)
+#   SAHAYAK_EVAL_MODEL=gemini/gemini-3.5-flash-lite  -> Gemini Developer API
+MODEL_ID = os.environ.get("SAHAYAK_EVAL_MODEL", "hermes3:8b")
+if MODEL_ID.startswith("gemini/"):
+    try:
+        from utils import load_env
+        load_env(override=True)   # the "dummy" placeholder above must not win
+    except Exception:
+        pass
+    OLLAMA_MODEL = LiteLlm(model=MODEL_ID, temperature=0.1, num_retries=0)
+else:
+    OLLAMA_MODEL = LiteLlm(model=f"ollama_chat/{MODEL_ID}", api_base="http://localhost:11434",
                        temperature=0.1)
 DISCLAIMER = (
     "This is decision support guidance only. Always consult a qualified "
@@ -482,7 +494,7 @@ nav a.active,nav a:hover{color:white;border-bottom-color:#2ecc71}
 </head>
 <body>
 <div class="hdr">
-  <div><h1>Sahayak Health AI &mdash; Trust Dashboard</h1><p>hermes3:8b &middot; Ollama local &middot; two-phase ADK pipeline &middot; interactive follow-up</p></div>
+  <div><h1>Sahayak RAG &mdash; Trust Dashboard</h1><p>hermes3:8b &middot; Ollama local &middot; two-phase ADK pipeline &middot; interactive follow-up</p></div>
   <div><span class="dot"></span><span class="live-lbl">live &middot; localhost:7860</span></div>
 </div>
 <nav>
@@ -956,7 +968,7 @@ HTML = r"""<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sahayak Health AI — ASHA Worker Triage Demo</title>
+<title>Sahayak RAG — ASHA Worker Triage Demo</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: system-ui, -apple-system, sans-serif; background: #f5f5f0; color: #1a1a1a; min-height: 100vh; }
@@ -1033,7 +1045,7 @@ HTML = r"""<!DOCTYPE html>
 <div class="header">
   <div class="logo">+</div>
   <div>
-    <h1>Sahayak Health AI</h1>
+    <h1>Sahayak RAG</h1>
     <p>hermes3:8b &middot; two-phase pipeline with interactive follow-up &middot; for ASHA worker Priya</p>
   </div>
 </div>
@@ -1287,7 +1299,7 @@ async def root():
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     print("\n" + "="*56)
-    print("  Sahayak Health AI Demo")
+    print("  Sahayak RAG Demo")
     print("  http://localhost:7860")
     print(f"  Model: {MODEL_ID} via Ollama")
     print("  Pipeline: two-phase, interactive follow-up loop")
